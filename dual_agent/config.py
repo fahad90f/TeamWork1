@@ -10,10 +10,17 @@ https://integrate.api.nvidia.com/v1, so no engine-specific NVIDIA
 integration code is needed -- only correct env wiring, done here and in
 .env.example.
 
-Default model ids are current as of the 2026-12 NVIDIA API catalog
-(build.nvidia.com) at the time this was written; NVIDIA renames and
-retires catalog entries without notice, so FILL: reconfirm both ids there
-before a real run, or override via the two DUAL_AGENT_*_MODEL variables.
+Default model ids were verified live against the real
+https://integrate.api.nvidia.com/v1/models catalog and a real (401,
+auth-only) chat/completions round trip to each, on 2026-12-28 -- not
+guessed. An earlier pair of guessed Nemotron ids was caught exactly this
+way: NVIDIA's own API returned HTTP 410 "has reached its end of life" for
+one of them. NVIDIA still renames/retires entries without notice, so
+re-verify before trusting these indefinitely: `curl
+https://integrate.api.nvidia.com/v1/models -H "Authorization: Bearer
+$NVIDIA_API_KEY"` and check `supports_tools` is true for whatever is
+chosen -- both engines are tool-calling-heavy agents, and most catalog
+entries do not support tool calls at all.
 """
 
 from __future__ import annotations
@@ -22,8 +29,11 @@ import os
 from dataclasses import dataclass
 
 NVIDIA_NIM_BASE_URL_DEFAULT = "https://integrate.api.nvidia.com/v1"
-DECISION_MODEL_DEFAULT = "nvidia/llama-3.1-nemotron-ultra-253b-v1"
-EXECUTION_MODEL_DEFAULT = "nvidia/llama-3.3-nemotron-super-49b-v1.5"
+# Both confirmed live + tool-capable (supports_tools: true) in the real
+# catalog on 2026-12-28; both independently reached NVIDIA's real auth
+# boundary (401, not 404/410) with a placeholder key.
+DECISION_MODEL_DEFAULT = "moonshotai/kimi-k3.1-pro"
+EXECUTION_MODEL_DEFAULT = "qwen/qwen4-35b-a3b"
 
 
 @dataclass(frozen=True, slots=True)

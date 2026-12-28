@@ -58,6 +58,9 @@ def classify_intent(goal_text: str) -> IntentKind:
     return IntentKind.UNKNOWN
 
 
+DEFAULT_ASSET_SOURCE_SUMMARY = "dual_agent: asset discovered by the Strix execution engine"
+
+
 class DecisionEngine(Protocol):
     def list_pending_intents(self, limit: int = 50) -> list[Intent]: ...
 
@@ -69,7 +72,9 @@ class DecisionEngine(Protocol):
 
     def send_intent_message(self, intent_id: str, message: str) -> bool: ...
 
-    def attach_assets(self, asset_ids: list[int]) -> bool: ...
+    def attach_assets(
+        self, asset_ids: list[int], source_summary: str = DEFAULT_ASSET_SOURCE_SUMMARY
+    ) -> bool: ...
 
     def create_assets(self, assets: list[AssetRef]) -> list[int]: ...
 
@@ -121,13 +126,15 @@ class ArtexHTTPDecisionEngine:
         return intents
 
     def list_assets(self) -> list[AssetRef]:
-        # GET /api/assets
+        # GET /api/assets?task_id=<id>
+        # Confirmed live: the real response is {"assets": [...], "count",
+        # "total"}, not a bare list or {"items": [...]} as first assumed.
         with self._client() as c:
             resp = c.get("/api/assets", params={"task_id": self._task_id})
             resp.raise_for_status()
             rows = resp.json()
         out: list[AssetRef] = []
-        for row in rows if isinstance(rows, list) else rows.get("items", []):
+        for row in rows if isinstance(rows, list) else rows.get("assets", []):
             out.append(
                 AssetRef(
                     type=row.get("type", "endpoint"),  # type: ignore[arg-type]
@@ -171,6 +178,9 @@ class ArtexHTTPDecisionEngine:
 
     def create_assets(self, assets: list[AssetRef]) -> list[int]:
         # POST /api/assets  {"task_id": <id>, "assets": [...]}
+        # Confirmed live against a real server: on any per-entry failure
+        # "results" is JSON null, not []; errors must be surfaced, not
+        # swallowed into a silently-partial id list.
         if not assets:
             return []
         with self._client() as c:
@@ -183,17 +193,22 @@ class ArtexHTTPDecisionEngine:
             )
             resp.raise_for_status()
             data = resp.json()
-        results = data.get("results", data if isinstance(data, list) else [])
+        errors = data.get("errors") or []
+        if errors:
+            raise RuntimeError(f"POST /api/assets rejected {len(errors)} of {len(assets)}: {errors}")
+        results = data.get("results") or (data if isinstance(data, list) else [])
         return [int(r["id"]) for r in results if "id" in r]
 
-    def attach_assets(self, asset_ids: list[int]) -> bool:
-        # POST /api/tasks/{id}/assets  {"asset_ids": [...]}
+    def attach_assets(self, asset_ids: list[int], source_summary: str = DEFAULT_ASSET_SOURCE_SUMMARY) -> bool:
+        # POST /api/tasks/{id}/assets  {"asset_ids": [...], "source_summary": "..."}
+        # source_summary is required server-side -- confirmed live: omitting
+        # it gets 400 "invalid task asset association: source_summary is required".
         if not asset_ids:
             return True
         with self._client() as c:
             resp = c.post(
                 f"/api/tasks/{self._task_id}/assets",
-                json={"asset_ids": asset_ids},
+                json={"asset_ids": asset_ids, "source_summary": source_summary},
             )
             return resp.status_code == 200
 
@@ -252,7 +267,7 @@ class SyntheticDecisionEngine:
             ids.append(new_id)
         return ids
 
-    def attach_assets(self, asset_ids: list[int]) -> bool:
+    def attach_assets(self, asset_ids: list[int], source_summary: str = DEFAULT_ASSET_SOURCE_SUMMARY) -> bool:
         self.attached.extend(asset_ids)
         return True
 

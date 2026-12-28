@@ -84,12 +84,23 @@ sized to what it actually does:
 
 | Role | Default model | Used by |
 |---|---|---|
-| Decision (`DUAL_AGENT_DECISION_MODEL`) | `nvidia/llama-3.1-nemotron-ultra-253b-v1` — large, reasoning-tuned | ARTEX's planner/main-agent/worker |
-| Execution (`DUAL_AGENT_EXECUTION_MODEL`) | `nvidia/llama-3.3-nemotron-super-49b-v1.5` — smaller, faster, high tool-call volume | Strix's agent loop |
+| Decision (`DUAL_AGENT_DECISION_MODEL`) | `moonshotai/kimi-k3.1-pro` — 1M context, thinking + tool-calling | ARTEX's planner/main-agent/worker |
+| Execution (`DUAL_AGENT_EXECUTION_MODEL`) | `qwen/qwen4-35b-a3b` — 1M context, thinking + tool-calling, fast MoE | Strix's agent loop |
 
-**FILL:** confirm both ids are still live on
-[build.nvidia.com](https://build.nvidia.com/models) before a real run —
-NVIDIA's catalog changes without notice; this was last checked 2026-12.
+**Live-verified, not guessed** (2026-12-28): both ids were checked against
+the real `GET /v1/models` catalog (`supports_tools: true` -- required,
+since both engines are tool-calling agents; most catalog entries do *not*
+set this) and both reached NVIDIA's real auth boundary (clean 401 with a
+placeholder key, not 404/410) through each engine's own actual wiring —
+Strix's CLI directly, and a raw `chat/completions` call for the decision
+role. An earlier, unverified pair of guessed Nemotron ids was caught by
+this exact check: NVIDIA's API returned **HTTP 410 "has reached its end
+of life"** for one of them. NVIDIA's catalog changes without notice, so
+re-run the check before trusting these long-term:
+```bash
+curl https://integrate.api.nvidia.com/v1/models -H "Authorization: Bearer $NVIDIA_API_KEY" \
+  | python3 -c "import json,sys; [print(m['id']) for m in json.load(sys.stdin)['data'] if m.get('supports_tools')]"
+```
 Either engine's own model list stays available too (Anthropic, OpenAI,
 etc.) — NVIDIA is the default, not the only option; override either
 `DUAL_AGENT_*_MODEL` or either engine's native env vars directly if a
@@ -134,23 +145,40 @@ python -m dual_agent run --mode live
 
 ## Verification record
 
-- **Feature core (routing policy, contracts, coordinator, report merge):**
-  implemented and unit-tested — `pytest -q` → **24 passed**, against
-  deterministic synthetic fixtures (`tests/fixtures.py`), no live service
-  involved.
-- **Adapter contracts:** `ArtexHTTPDecisionEngine` and
-  `StrixCLIExecutionEngine` are written against each project's real,
-  grepped API routes and CLI flags (cited in `docs/ARCHITECTURE.md`), with
-  `httpx`/`subprocess` imported lazily so the synthetic path never needs
-  them.
-- **Target integration: UNVERIFIED.** No Postgres-backed ARTEX server and
-  no Strix sandbox Docker image were stood up while building this (no
-  Docker daemon / NVIDIA key available in this environment) — the HTTP and
-  CLI adapters have not been exercised against a live instance of either
-  tool. `docs/SETUP.md` gives the exact commands to do that and what to
-  check once it's running.
+- **Feature core** (routing policy, contracts, coordinator, report merge):
+  unit-tested — `pytest -q` → **24 passed**, deterministic synthetic
+  fixtures, no live service involved.
+- **Target integration: live-verified**, not just written-to-spec. A real
+  ARTEX stack (Postgres + artex + artex-runner, GHCR images, `docker
+  compose -f vendor/artex/docker-compose.ghcr.yml up -d`) was stood up and:
+  - `/api/health` → `{"ok":true}`, `/api/ready` → `{"ready":true}`;
+  - a real task was created (`POST /api/tasks`) and authenticated against
+    with a real JWT (`/api/auth/init` → `/api/auth/login`);
+  - `ArtexHTTPDecisionEngine.list_pending_intents/list_assets/
+    coverage_frontier` all ran against it successfully;
+  - `create_assets`/`attach_assets` were run end-to-end and the asset
+    round-tripped back through `list_assets` — this caught and fixed three
+    real bugs the synthetic tests could not: `POST /api/assets` requires
+    `method` on an endpoint asset, `POST /api/tasks/{id}/assets` requires
+    `source_summary`, and a fully-rejected `POST /api/assets` call returns
+    `"results": null`, not `[]`.
+  - Strix (installed from `vendor/strix`, `strix 1.8.1`) was run against
+    its real sandbox (`ghcr.io/usestrix/strix-sandbox:1.4.2`, pulled live)
+    through to NVIDIA NIM's real API — which caught a fourth real bug:
+    Strix's headless "findings found" exit code is **2**, not the 1 this
+    repo originally assumed (fixed in `execution_engine.py`).
+  - Not exercised live: `pause_intent`/`send_intent_message`/
+    `deepen_finding` (need an actual ARTEX intent/finding, which needs a
+    working model call ARTEX's own planner makes — see below) and a full
+    Strix scan producing a real finding (same reason). `docs/SETUP.md`
+    has the exact commands to finish this once a real `NVIDIA_API_KEY` is
+    set.
+- **Models:** `DUAL_AGENT_DECISION_MODEL`/`DUAL_AGENT_EXECUTION_MODEL`
+  were corrected from an initial guess to live-verified ids after NVIDIA's
+  real API returned **HTTP 410 "has reached its end of life"** for one of
+  the originals — see the Models section above.
 - **Heuristic HTTP-evidence extraction** (`extract_heuristic_http_evidence`)
   is off by default and explicitly labeled best-effort in code and docs: it
   parses a human-readable Markdown report, not Strix's internal proxy
   store, and feeding a misparsed exchange into ARTEX's proof pipeline would
-  be worse than feeding nothing.
+  be worse than feeding nothing. Not exercised live (needs a real finding).

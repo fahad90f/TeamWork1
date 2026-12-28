@@ -159,13 +159,28 @@ def _assets_from_findings(findings: list[Finding]) -> list[AssetRef]:
     """Strix's own vulnerabilities.json carries ``target`` as a free-text
     label, not a typed asset -- so a derived AssetRef here is always
     AssetType.ENDPOINT with the raw string as both label and url; ARTEX
-    decides on creation whether that round-trips into a real asset row."""
+    decides on creation whether that round-trips into a real asset row.
+
+    ``method="GET"`` is a deliberate, labeled default: confirmed live
+    against a real ARTEX server that POST /api/assets rejects an endpoint
+    asset with no method ("method is required"), and Strix's finding
+    schema carries no HTTP method for its free-text target. GET is the
+    least-surprising placeholder for display/coverage purposes; it is not
+    a claim about which method the finding actually used.
+    """
     out: list[AssetRef] = []
     seen: set[str] = set()
     for f in findings:
         if f.asset_label and f.asset_label not in seen:
             seen.add(f.asset_label)
-            out.append(AssetRef(type=AssetType.ENDPOINT, label=f.asset_label, url=f.asset_label))
+            out.append(
+                AssetRef(
+                    type=AssetType.ENDPOINT,
+                    label=f.asset_label,
+                    url=f.asset_label,
+                    method="GET",
+                )
+            )
     return out
 
 

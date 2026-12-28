@@ -122,7 +122,15 @@ class Coordinator:
                 except Exception as exc:  # noqa: BLE001 -- recorded, not swallowed
                     log.errors.append(f"{intent_id}: execution raised {exc!r}")
                     continue
-                self._feed_back(result, log)
+                try:
+                    self._feed_back(result, log)
+                except Exception as exc:  # noqa: BLE001 -- recorded, not swallowed
+                    # A real adapter call (asset registration, pause, message)
+                    # can raise on the live server (seen live: POST /api/assets
+                    # rejecting a malformed entry) -- one failed feedback must
+                    # not drop the results already collected from other
+                    # concurrently-dispatched intents in this cycle.
+                    log.errors.append(f"{intent_id}: feedback raised {exc!r}")
         return log
 
     def _feed_back(self, result: ExecutionResult, log: CycleLog) -> None:
