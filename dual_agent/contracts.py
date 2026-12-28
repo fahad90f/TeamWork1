@@ -92,8 +92,12 @@ class ExecutionRequest:
     """Translated from an Intent into Strix CLI arguments.
 
     Mirrors strix/interface/cli_args.py's real flags; nothing here is a
-    Coordinator invention. scan_mode must be one of Strix's own modes
-    (strix/skills/scan_modes/*.md): quick | standard | deep | diff.
+    Coordinator invention. scan_mode must be one of Strix's own
+    ``-m/--scan-mode`` choices, confirmed against the installed CLI's
+    --help (strix 1.8.1): quick | standard | deep. ("diff" is a separate
+    flag, --scope-mode, for code targets -- not a scan_mode value; not
+    modeled here since the Coordinator's targets are live assets, not
+    diffs of a repository.)
     """
 
     intent_id: str

@@ -96,10 +96,12 @@ class StrixCLIExecutionEngine:
                 run_name="",
                 error=f"strix binary not found ({self._strix_bin!r}): {exc}",
             )
-        if proc.returncode not in (0, 1):
-            # Strix's documented --fail-on exit codes use 1 for "findings at
-            # or above the threshold"; anything else is a real execution
-            # failure, not a scan outcome, and must not be swallowed.
+        if proc.returncode not in (0, 2):
+            # Confirmed against the real installed CLI's --help (strix 1.8.1):
+            # headless mode exits 2 when a finding meets --fail-on's threshold
+            # (default: any finding exits 2), 0 otherwise. Anything else is a
+            # real execution failure, not a scan outcome, and must not be
+            # swallowed.
             return ExecutionResult(
                 intent_id=request.intent_id,
                 run_name="",

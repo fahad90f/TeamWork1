@@ -56,7 +56,7 @@ def test_strix_cli_engine_parses_a_real_shaped_run_dir(tmp_path, monkeypatch) ->
         )
 
         class _Proc:
-            returncode = 1  # strix's --fail-on exit code for "findings found"
+            returncode = 2  # strix 1.8.1's real headless exit code for "findings found"
             stdout = ""
             stderr = ""
 

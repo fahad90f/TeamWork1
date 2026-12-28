@@ -61,8 +61,14 @@ decides whether and how to close the goal, using its own evidence tools.
 ## The exact CLI surface used (grepped from `strix/interface/cli_args.py`)
 
 `ExecutionRequest.to_argv()` builds: `--target`, `--instruction`,
-`--scan-mode {quick|standard|deep|diff}`, `--non-interactive`, optionally
-`--max-budget`, `--max-turns`, `--fail-on`. A run's output directory
+`--scan-mode {quick|standard|deep}`, `--non-interactive`, optionally
+`--max-budget`, `--max-turns`, `--fail-on`. (Verified against the real
+installed CLI, strix 1.8.1: `--scan-mode` has no `diff` value — that is a
+separate `--scope-mode {auto,diff,full}` flag for repository-diff
+targets, not modeled here.) In headless mode strix exits **2** when a
+finding meets `--fail-on`'s threshold (default: any finding), **0**
+otherwise; `StrixCLIExecutionEngine` treats anything else as a real
+execution failure, not a scan outcome. A run's output directory
 (`strix_runs/<run-name>/`, per `strix/core/paths.py`) is located by diffing
 the run-dir listing before/after the subprocess call, then parsed from
 `vulnerabilities.json` (`strix/report/writer.py`) into `Finding` objects
