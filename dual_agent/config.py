@@ -21,6 +21,28 @@ https://integrate.api.nvidia.com/v1/models -H "Authorization: Bearer
 $NVIDIA_API_KEY"` and check `supports_tools` is true for whatever is
 chosen -- both engines are tool-calling-heavy agents, and most catalog
 entries do not support tool calls at all.
+
+EXTRA_BODY_THINKING_OFF matters a lot in practice: both default models are
+"thinking" models (supports_thinking: true), and live-measured latency
+with thinking on was 57-100+ seconds for a single trivial reply (NVIDIA's
+own usage field showed real reasoning_tokens consumed). Sending
+``{"chat_template_kwargs": {"thinking": false}}`` as the request's extra
+body cut that to under a second in a live test (reasoning_tokens: 0,
+~0.4-0.9s), confirmed against both /v1/chat/completions and
+/v1/responses. Strix reads this through its own documented LLM_EXTRA_BODY
+env var (strix/docs/llm-providers/local.mdx's "Extra request-body fields"
+section) with no code change needed. ARTEX only merges extra body fields
+into requests using its "openai-responses" wire format (confirmed from
+agent/provider.go: the plain "openai" format rejects extra_body with
+"extra arguments require the OpenAI Responses format"), and ARTEX has no
+env var for it at all -- it is a per-profile field (`extra_body`, a JSON
+string) set through System -> LLM Profiles in the UI or the
+/api/llm/profiles API, selecting "OpenAI (Responses API)" as the
+provider. NVIDIA NIM's /v1/responses endpoint was confirmed live to
+accept the same request shape ARTEX's Responses-format client builds;
+the full combination through ARTEX's own Go client specifically was not
+exercised end to end (its UI's own "Test connection" action is the way
+to confirm that for a given install).
 """
 
 from __future__ import annotations
@@ -29,6 +51,10 @@ import os
 from dataclasses import dataclass
 
 NVIDIA_NIM_BASE_URL_DEFAULT = "https://integrate.api.nvidia.com/v1"
+# Live-verified fix for 57-100+ second replies from either default model
+# (see module docstring). A JSON string, matching Strix's LLM_EXTRA_BODY
+# and ARTEX's per-profile extra_body shape exactly.
+EXTRA_BODY_THINKING_OFF = '{"chat_template_kwargs":{"thinking":false}}'
 # Both confirmed live + tool-capable (supports_tools: true) in the real
 # catalog on 2026-12-28; both independently reached NVIDIA's real auth
 # boundary (401, not 404/410) with a placeholder key.
@@ -57,6 +83,7 @@ class Settings:
     max_concurrency: int
     max_cycles: int
     enable_heuristic_evidence: bool
+    disable_thinking: bool
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> Settings:
@@ -87,14 +114,24 @@ class Settings:
                 "DUAL_AGENT_ENABLE_HEURISTIC_EVIDENCE", "false"
             ).lower()
             in ("1", "true", "yes"),
+            disable_thinking=e.get("DUAL_AGENT_DISABLE_THINKING", "true").lower()
+            in ("1", "true", "yes"),
         )
 
     def artex_env(self) -> dict[str, str]:
         """Env vars to set on the ARTEX server process/container so its own
         LLM profile points at the decision route (ARTEX's own documented
-        generic-OpenAI-endpoint config, not a new mechanism)."""
+        generic-OpenAI-endpoint config, not a new mechanism).
+
+        This does NOT include extra_body: ARTEX has no env var for it (see
+        module docstring) -- it's a per-profile field set through System ->
+        LLM Profiles in the UI/API, and only accepted when the profile's
+        provider is "openai-responses", not plain "openai". If
+        disable_thinking is set, ARTEX_LLM_PROVIDER is "openai-responses"
+        rather than "openai" as a reminder to configure that field there.
+        """
         out = {
-            "ARTEX_LLM_PROVIDER": "openai",
+            "ARTEX_LLM_PROVIDER": "openai-responses" if self.disable_thinking else "openai",
             "ARTEX_LLM_BASE_URL": self.decision_route.base_url,
             "ARTEX_LLM_MODEL": self.decision_route.model,
         }
@@ -112,4 +149,6 @@ class Settings:
         }
         if self.execution_route.api_key:
             out["LLM_API_KEY"] = self.execution_route.api_key
+        if self.disable_thinking:
+            out["LLM_EXTRA_BODY"] = EXTRA_BODY_THINKING_OFF
         return out
