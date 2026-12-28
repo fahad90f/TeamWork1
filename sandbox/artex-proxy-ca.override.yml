@@ -1,0 +1,50 @@
+# Not part of the vendored upstream (vendor/artex/ stays byte-for-byte as
+# copied -- see THIRD_PARTY_SOURCES.md). This file exists only for network
+# environments whose egress goes through a TLS-terminating (MITM) proxy
+# with its own CA, which a plain container does not trust by default --
+# confirmed live: a container's outbound HTTPS otherwise fails with "SSL
+# certificate problem: self-signed certificate in certificate chain".
+#
+# ARTEX's own code already supports exactly this: agent/worker.go documents
+# SSL_CERT_FILE as the Go-native CA override ("verified empirically:
+# SSL_CERT_FILE→curl/urllib/Go/openssl"), so no ARTEX code or vendored file
+# changes are needed -- only mounting the proxy's CA bundle in and pointing
+# SSL_CERT_FILE at it for the one service whose LLM calls run inside a
+# container (artex; Strix's LLM calls run on the host process instead, so
+# Strix needs no equivalent for this).
+#
+# Usage, from vendor/artex/:
+#   docker compose -f docker-compose.ghcr.yml -f ../../sandbox/artex-proxy-ca.override.yml up -d
+#
+# Outside a proxy-intercepted sandbox like this one, don't use this file at
+# all -- the plain docker-compose.ghcr.yml already works.
+#
+# KNOWN GAP, specific to this kind of agent sandbox (diagnosed live, not
+# guessed): with only this override, ARTEX's own GET/POST calls reach the
+# real internet (e.g. POST /api/llm/test gets a real response from
+# NVIDIA's API) -- but a saved request_credential secret is NOT injected
+# into them. The transparent layer that lets a container's traffic out at
+# all just passes its Authorization header straight through unchanged;
+# credential injection happens only on the explicit local forward proxy
+# the host shell is configured with (127.0.0.1:<port>, from
+# `env | grep -i proxy` on the host) -- and that port is bound to the
+# host's own loopback, unreachable even via host.docker.internal from any
+# container's separate network namespace (confirmed: curl from inside the
+# container to that address gets "Couldn't connect to server" instantly).
+# Setting HTTPS_PROXY/HTTP_PROXY to it here does nothing useful: ARTEX's
+# own LLM transport doesn't read those env vars anyway (only its own
+# ARTEX_LLM_PROXY setting), and the port would refuse the connection even
+# if it did.
+#
+# There is no code-level fix for this from inside the sandbox: it is a
+# property of where this particular agent session's credential injection
+# is scoped (the host network namespace only), not a bug in ARTEX, Strix,
+# or this repo. Outside this kind of sandbox -- a normal server or
+# workstation running Docker -- ARTEX_LLM_API_KEY simply holds the real
+# key directly and this whole gap does not exist.
+services:
+  artex:
+    environment:
+      SSL_CERT_FILE: /etc/ssl/agent-proxy-ca.crt
+    volumes:
+      - /root/.ccr/ca-bundle.crt:/etc/ssl/agent-proxy-ca.crt:ro

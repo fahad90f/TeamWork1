@@ -117,11 +117,24 @@ strix --target https://your-authorized-target.test --scan-mode quick --non-inter
 ```
 
 Check: first run prints `Pulling image ghcr.io/usestrix/strix-sandbox:1.4.2`
-then `Docker image ready`; a `strix_runs/<run-name>/vulnerabilities.json`
-(even an empty `[]`) appears after. With a bad/missing key you'll instead
-see a boxed `LLM CONNECTION FAILED` with the model backend's real error
-text — that alone confirms the sandbox and network path work, short of a
-real key.
+then `Docker image ready`. With a bad/missing key you'll instead see a
+boxed `LLM CONNECTION FAILED` with the model backend's real error text —
+that alone confirms the sandbox and network path work, short of a real
+key (and `LLM_PREFLIGHT_TIMEOUT=180` is worth setting if the error is a
+preflight timeout rather than an auth error: some models' first response
+genuinely takes over the default 30s).
+
+**This was actually run live, real model included** (`qwen/qwen4-35b-a3b`
+via NVIDIA NIM, 1.6M input / 8K output tokens, `example.test` -- an
+RFC 2606 reserved, intentionally unresolvable domain, chosen so nothing
+real was touched) and completed cleanly: `run.json`, `findings.sarif`,
+`coverage.json`, `penetration_test_report.md` were all written;
+**`vulnerabilities.json` was not** -- confirmed live that Strix only
+writes that file when at least one finding exists, not an empty `[]` on
+a clean run. `StrixCLIExecutionEngine._parse_run` already handles this
+correctly (its findings tuple stays empty, no error) since it only reads
+the file when `.is_file()`, but don't expect that file to exist after a
+clean scan.
 
 ## 4. Wire and run the Coordinator
 

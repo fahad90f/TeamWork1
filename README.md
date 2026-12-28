@@ -167,12 +167,35 @@ python -m dual_agent run --mode live
     through to NVIDIA NIM's real API — which caught a fourth real bug:
     Strix's headless "findings found" exit code is **2**, not the 1 this
     repo originally assumed (fixed in `execution_engine.py`).
-  - Not exercised live: `pause_intent`/`send_intent_message`/
-    `deepen_finding` (need an actual ARTEX intent/finding, which needs a
-    working model call ARTEX's own planner makes — see below) and a full
-    Strix scan producing a real finding (same reason). `docs/SETUP.md`
-    has the exact commands to finish this once a real `NVIDIA_API_KEY` is
-    set.
+  - **A complete real Strix scan was run to completion**, real model
+    included (`qwen/qwen4-35b-a3b`, 1.6M input / 8K output tokens, 28
+    requests): it correctly diagnosed `example.test` (RFC 2606, chosen so
+    nothing real was touched) as unresolvable via genuine DNS diagnostics
+    and control checks against known-good hosts, reported **zero
+    fabricated findings**, and wrote a full report
+    (`run.json`/`findings.sarif`/`coverage.json`/
+    `penetration_test_report.md`). This caught a fifth real detail:
+    **`vulnerabilities.json` is not written at all on a clean run** — not
+    even an empty `[]`, contradicting this repo's own first guess.
+    `StrixCLIExecutionEngine._parse_run` already handled it correctly
+    (verified by running it against this exact real run directory), since
+    it only reads the file when present.
+  - **A real boundary, diagnosed rather than worked around:** ARTEX's own
+    planner/worker LLM calls run inside its Docker container, and this
+    sandbox's credential injection (for a key saved via a credential tool)
+    only reaches the host's own process namespace — confirmed with a
+    direct connection-refused test from inside the container to the host
+    proxy's port, not guessed. `POST /api/llm/test` from inside the
+    container does reach NVIDIA's real API (TLS trust fixed via
+    `sandbox/artex-proxy-ca.override.yml`), just with whatever literal
+    key value was configured, since injection does not apply there. This
+    is why `pause_intent`/`send_intent_message`/`deepen_finding` (which
+    need an actual ARTEX intent, which needs ARTEX's planner to make a
+    working model call) remain unverified in *this* environment — not
+    because the API routes are wrong, but because of where this sandbox
+    scopes credential injection. Outside this kind of sandbox,
+    `ARTEX_LLM_API_KEY` just holds the real key directly and the gap does
+    not exist.
 - **Models:** `DUAL_AGENT_DECISION_MODEL`/`DUAL_AGENT_EXECUTION_MODEL`
   were corrected from an initial guess to live-verified ids after NVIDIA's
   real API returned **HTTP 410 "has reached its end of life"** for one of
