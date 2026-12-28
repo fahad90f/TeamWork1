@@ -23,10 +23,15 @@ actually worked before moving on.
    A 200 with a completion confirms the key and model id before either
    engine is wired to it.
 
-## 1. Stand up ARTEX
+## 1. Stand up ARTEX (from the vendored copy in this repo)
+
+ARTEX's full source already lives at `vendor/artex/` (see
+`THIRD_PARTY_SOURCES.md` for the exact upstream commit it was copied from
+— no separate clone needed, and no network access to GitHub required for
+this step).
 
 ```bash
-git clone https://github.com/BaaRai/ARTEX artex && cd artex
+cd vendor/artex
 cp .env.example .env
 ```
 
@@ -54,10 +59,15 @@ it). Create a task against your authorized target and copy its id into
 Check: `curl -s -H "Authorization: Bearer $ARTEX_API_TOKEN" http://localhost:8787/api/tasks/$ARTEX_TASK_ID`
 returns the task with `"status"` set.
 
-## 2. Install Strix
+## 2. Install Strix (from the vendored copy in this repo)
+
+Strix's full source already lives at `vendor/strix/` as a normal
+pip-installable package (`strix-agent`, `[project.scripts]` in its
+`pyproject.toml`):
 
 ```bash
-curl -sSL https://strix.ai/install | bash
+cd ../..                         # back to the repo root (you were in vendor/artex)
+pip install -e vendor/strix     # installs the `strix` console script
 export STRIX_LLM="openai/nvidia/llama-3.3-nemotron-super-49b-v1.5"
 export LLM_API_BASE="https://integrate.api.nvidia.com/v1"
 export LLM_API_KEY="<your NVIDIA_API_KEY>"
@@ -70,12 +80,15 @@ the output path `StrixCLIExecutionEngine` expects is real.
 
 ## 3. Wire and run the Coordinator
 
+At the repo root (both vendored trees and `dual_agent/` live side by side
+here now):
+
 ```bash
-cd /path/to/this/repo
 pip install -e ".[dev]"
 cp .env.example .env   # fill NVIDIA_API_KEY, ARTEX_BASE_URL, ARTEX_API_TOKEN,
-                        # ARTEX_TASK_ID, STRIX_BIN (absolute path from step 2),
-                        # STRIX_RUNS_DIR (the same strix_runs/ step 2 wrote to)
+                        # ARTEX_TASK_ID; STRIX_BIN=strix now resolves from the
+                        # step-2 install; STRIX_RUNS_DIR should match wherever
+                        # step 2 wrote strix_runs/
 set -a; source .env; set +a
 python -m dual_agent run --mode live
 ```

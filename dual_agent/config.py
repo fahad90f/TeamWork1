@@ -40,6 +40,8 @@ class Settings:
     artex_task_id: str | None
     strix_bin: str
     strix_runs_dir: str
+    artex_vendor_dir: str
+    strix_vendor_dir: str
     decision_route: ModelRoute
     execution_route: ModelRoute
     max_concurrency: int
@@ -57,6 +59,8 @@ class Settings:
             artex_task_id=e.get("ARTEX_TASK_ID") or None,
             strix_bin=e.get("STRIX_BIN", "strix"),
             strix_runs_dir=e.get("STRIX_RUNS_DIR", "./strix_runs"),
+            artex_vendor_dir=e.get("ARTEX_VENDOR_DIR", "./vendor/artex"),
+            strix_vendor_dir=e.get("STRIX_VENDOR_DIR", "./vendor/strix"),
             decision_route=ModelRoute(
                 base_url=nim_base,
                 model=e.get("DUAL_AGENT_DECISION_MODEL", DECISION_MODEL_DEFAULT),

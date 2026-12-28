@@ -1,15 +1,18 @@
 # dual-agent — ARTEX (decision) × Strix (execution), coordinated
 
-One orchestrator in this repo (`dual_agent/`) that runs
-[ARTEX](https://github.com/BaaRai/ARTEX) and
-[Strix](https://github.com/usestrix/strix) as two cooperating engines
-against the same target, with labor divided by what each one is actually
-built for, and feedback flowing both ways. Both are large, independent,
-already-production-grade pentesting systems; this does not merge their
-source trees (that would mean grafting a Go/Postgres/Next.js platform onto
-a Python/Docker-sandbox CLI with no shared internals -- architecturally
-wrong and operationally fragile). It integrates them as peers over their
-own real interfaces: ARTEX's REST API and Strix's CLI/file outputs.
+Both upstream projects' full source now lives in this repo --
+`vendor/artex/` ([ARTEX](https://github.com/BaaRai/ARTEX), AGPLv3) and
+`vendor/strix/` ([Strix](https://github.com/usestrix/strix), Apache-2.0),
+copied verbatim with license preserved; exact upstream commits in
+`THIRD_PARTY_SOURCES.md`. They are not source-merged into one codebase --
+that would mean grafting a Go/Postgres/Next.js platform onto a
+Python/Docker-sandbox CLI with no shared internals, for no functional
+gain, while also requiring the whole result to carry ARTEX's AGPLv3
+instead of Strix keeping its own Apache-2.0. Each tree stays exactly as
+upstream built it, under its own license, and the orchestrator in
+`dual_agent/` integrates them as peers over their own real interfaces:
+ARTEX's REST API (served by `vendor/artex`) and Strix's CLI/file outputs
+(installed from `vendor/strix`).
 
 ## Why this split
 
@@ -95,6 +98,9 @@ different provider fits a given task better.
 ## Repository layout
 
 ```
+vendor/artex/              full ARTEX source, verbatim, AGPLv3 (own LICENSE kept)
+vendor/strix/               full Strix source, verbatim, Apache-2.0 (own LICENSE kept)
+THIRD_PARTY_SOURCES.md       upstream commit + license for each vendored tree
 dual_agent/
   contracts.py        wire-format dataclasses shared by both adapters
   config.py            role -> model routing (NVIDIA NIM by default)
@@ -105,7 +111,7 @@ dual_agent/
   cli.py / __main__.py   `python -m dual_agent run --mode synthetic|live`
 tests/                   24 tests, all synthetic -- no Docker/network/API key required
 docs/ARCHITECTURE.md      the mechanism in full, route by route
-docs/SETUP.md             stand up real ARTEX + real Strix + NVIDIA keys
+docs/SETUP.md             build vendor/artex + install vendor/strix + wire NVIDIA keys
 ```
 
 ## Running it
